@@ -17,7 +17,7 @@
  * common to all the users of the contributor dashboard.
  */
 
-import {Page, ElementHandle} from '@playwright/test';
+import {expect, Page, ElementHandle, Locator} from '@playwright/test';
 import {showMessage} from '../common/show-message';
 import {ExplorationEditor} from './exploration-editor';
 
@@ -49,6 +49,92 @@ const reviewCommentTextareaSelector = '.e2e-test-suggestion-review-message';
 const rteDisplaySelector = '.e2e-test-state-content-display';
 
 export class Contributor extends ExplorationEditor {
+  /**
+   * Finds a chapter card by its full title and its story or topic. The title
+   * attribute also retains the full chapter name on narrow screens.
+   */
+  getTranslationOpportunity(chapter: string, context: string): Locator {
+    return this.page
+      .locator(opportunityItemSelector)
+      .filter({has: this.page.getByTitle(chapter, {exact: true})})
+      .filter({
+        has: this.page
+          .locator(opportunitySubHeadingSelector)
+          .filter({hasText: context}),
+      });
+  }
+
+  /** Selects a topic in the translation dashboard. */
+  async filterTranslationsByTopic(topic: string): Promise<void> {
+    const selector = this.page.locator('translation-topic-selector');
+    const selected = selector.locator(selectedTopicSelector);
+    await selected.click();
+    await selector
+      .locator(topicOptionSelector)
+      .getByText(topic, {exact: true})
+      .click();
+    await expect(selected).toHaveText(topic);
+  }
+
+  /** Selects a language from the full list in the translation dropdown. */
+  async selectTranslationLanguage(language: string): Promise<void> {
+    const selected = this.page.locator(
+      '.e2e-test-language-selector-selected:visible'
+    );
+    await selected.click();
+    await this.page
+      .locator('.e2e-test-language-selector-option:visible')
+      .filter({hasText: language})
+      .click();
+    await expect(selected).toHaveText(language);
+  }
+
+  /** Submits translations in order, skipping any item marked with null. */
+  async submitChapterTranslation(
+    chapter: string,
+    story: string,
+    translation: string | readonly [...(string | null)[], string]
+  ): Promise<void> {
+    await this.getTranslationOpportunity(chapter, story)
+      .getByRole('button', {name: 'Translate', exact: true})
+      .click();
+    const editor = this.page.locator('.e2e-test-rte:visible');
+    const steps = typeof translation === 'string' ? [translation] : translation;
+    const source = this.page.locator(
+      '.oppia-translatable-text-section + .oppia-text-to-translate-container'
+    );
+    for (const [index, text] of steps.entries()) {
+      if (text !== null) {
+        await editor.fill(text);
+        // CKEditor emits its change event after a keyboard edit.
+        await editor.press('Enter');
+      }
+      if (index === steps.length - 1) {
+        const save = this.page.getByRole('button', {name: 'Save and close'});
+        await expect(save).toBeEnabled();
+        await save.click();
+      } else {
+        const before = await source.innerText();
+        if (text === null) {
+          await this.page.locator('.e2e-test-skip-translation-button').click();
+        } else {
+          const save = this.page.getByRole('button', {
+            name: 'Save and translate another',
+          });
+          await expect(save).toBeEnabled();
+          await save.click();
+        }
+        await expect
+          .poll(async () => {
+            const [after] = await source.allInnerTexts();
+            return Boolean(after?.trim() && after !== before);
+          })
+          .toBe(true);
+      }
+    }
+    await expect(editor).toBeHidden();
+  }
+
   /**
    * Checks if the opportunity is visible and matches the expected values.
    * @param {string} heading - The expected heading of the opportunity.

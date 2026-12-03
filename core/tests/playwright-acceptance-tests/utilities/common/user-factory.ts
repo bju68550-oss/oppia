@@ -344,6 +344,19 @@ export class UserFactory {
     return superAdminInstance;
   };
 
+  /** Grants the super admin access to the translation rights form. */
+  static async createTranslationAdmin(browser: Browser): Promise<SuperAdmin> {
+    const admin = await UserFactory.createNewSuperAdmin(browser);
+    if (!admin.username) {
+      throw new Error(
+        'Username is null while adding translation admin rights.'
+      );
+    }
+    await admin.assignRoleToUser(admin.username, ROLES.TRANSLATION_ADMIN);
+    await admin.expectUserToHaveRole(admin.username, ROLES.TRANSLATION_ADMIN);
+    return admin;
+  }
+
   /**
    * This function creates a new instance of a LoggedOutUser, opens a browser
    * for that user, navigates to the home page, adds the user to the

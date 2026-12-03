@@ -16,7 +16,7 @@
  * @fileoverview Super Admin users utility file.
  */
 
-import {Page} from '@playwright/test';
+import {expect, Page} from '@playwright/test';
 import {LoggedInUser} from './logged-in-user';
 import testConstants from '../common/test-constants';
 import {showMessage} from '../common/show-message';
@@ -46,6 +46,26 @@ const justifyContentDiv = 'div.justify-content-between';
 const userRoleDescriptionSelector = '.oppia-user-role-description';
 
 export class SuperAdmin extends LoggedInUser {
+  /** Grants translation review rights for each requested language. */
+  async grantTranslationReviewRights(
+    username: string,
+    languages: string[]
+  ): Promise<void> {
+    await this.goto(testConstants.URLs.ContributorDashboardAdmin);
+    const form = this.page.locator('.e2e-test-add-contribution-rights-form');
+    const userInput = form.getByLabel('Enter Username');
+    for (const language of languages) {
+      await userInput.fill(username);
+      await form.getByLabel('Select Rights').selectOption('translation');
+      await form.getByLabel('Select language').selectOption(language);
+      await form.getByRole('button', {name: 'Add Rights'}).click();
+      await expect(userInput).toHaveValue('');
+      await expect(this.page.locator('.e2e-test-status-message')).toHaveText(
+        'Success.'
+      );
+    }
+  }
+
   /**
    * The function to assign a role to a user.
    * @param {string} username - The username of the user to assign the role to.
